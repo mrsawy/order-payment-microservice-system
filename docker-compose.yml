@@ -1,0 +1,325 @@
+version: '3.8'
+
+services:
+  # MySQL Database for Auth Service
+  auth-mysql:
+    image: mysql:8.0
+    container_name: auth-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${AUTH_DB_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: ${AUTH_DB_DATABASE:-auth_db}
+      MYSQL_USER: ${AUTH_DB_USERNAME:-auth_user}
+      MYSQL_PASSWORD: ${AUTH_DB_PASSWORD:-auth_password}
+    ports:
+      - "3307:3306"
+    volumes:
+      - auth_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${AUTH_DB_ROOT_PASSWORD:-rootpassword}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+
+  # MySQL Database for Order Service
+  order-mysql:
+    image: mysql:8.0
+    container_name: order-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${ORDER_DB_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: ${ORDER_DB_DATABASE:-order_db}
+      MYSQL_USER: ${ORDER_DB_USERNAME:-order_user}
+      MYSQL_PASSWORD: ${ORDER_DB_PASSWORD:-order_password}
+    ports:
+      - "3308:3306"
+    volumes:
+      - order_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${ORDER_DB_ROOT_PASSWORD:-rootpassword}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+
+  # MySQL Database for Payment Service
+  payment-mysql:
+    image: mysql:8.0
+    container_name: payment-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${PAYMENT_DB_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: ${PAYMENT_DB_DATABASE:-payment_db}
+      MYSQL_USER: ${PAYMENT_DB_USERNAME:-payment_user}
+      MYSQL_PASSWORD: ${PAYMENT_DB_PASSWORD:-payment_password}
+    ports:
+      - "3309:3306"
+    volumes:
+      - payment_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${PAYMENT_DB_ROOT_PASSWORD:-rootpassword}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"      # RabbitMQ port
+      - "15672:15672"    # Management UI port
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+
+  auth-service:
+    build:
+      context: ./auth-service
+      dockerfile: Dockerfile
+    container_name: auth-service
+    ports:
+      - "8000:8000"
+    environment:
+      - APP_ENV=local
+      - DB_CONNECTION=mysql
+      - DB_HOST=auth-mysql
+      - DB_PORT=3306
+      - DB_DATABASE=${AUTH_DB_DATABASE:-auth_db}
+      - DB_USERNAME=${AUTH_DB_USERNAME:-auth_user}
+      - DB_PASSWORD=${AUTH_DB_PASSWORD:-auth_password}
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=guest
+      - RABBITMQ_PASSWORD=guest
+    volumes:
+      - ./auth-service:/var/www/html
+      - auth_storage:/var/www/html/storage
+    depends_on:
+      auth-mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - app-network
+    command: >
+      sh -c "
+        if [ ! -f /var/www/html/.env ]; then
+          cp /var/www/html/.env.example /var/www/html/.env 2>/dev/null || true
+        fi &&
+        composer install --no-interaction --prefer-dist --ignore-platform-req=ext-sockets &&
+        php artisan key:generate --force 2>/dev/null || true &&
+        php artisan migrate --force &&
+        php artisan serve --host=0.0.0.0 --port=8000
+      "
+
+  order-service:
+    build:
+      context: ./order-service
+      dockerfile: Dockerfile
+    container_name: order-service
+    ports:
+      - "8001:8001"
+    environment:
+      - APP_ENV=local
+      - DB_CONNECTION=mysql
+      - DB_HOST=order-mysql
+      - DB_PORT=3306
+      - DB_DATABASE=${ORDER_DB_DATABASE:-order_db}
+      - DB_USERNAME=${ORDER_DB_USERNAME:-order_user}
+      - DB_PASSWORD=${ORDER_DB_PASSWORD:-order_password}
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=guest
+      - RABBITMQ_PASSWORD=guest
+      - QUEUE_CONNECTION=database
+    volumes:
+      - ./order-service:/var/www/html
+      - ./shared:/var/www/shared
+      - order_storage:/var/www/html/storage
+    depends_on:
+      order-mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - app-network
+    command: >
+      sh -c "
+        if [ ! -f /var/www/html/.env ]; then
+          cp /var/www/html/.env.example /var/www/html/.env 2>/dev/null || true
+        fi &&
+        composer install --no-interaction --prefer-dist --ignore-platform-req=ext-sockets &&
+        php artisan key:generate --force 2>/dev/null || true &&
+        php artisan migrate --force &&
+        php artisan serve --host=0.0.0.0 --port=8001
+      "
+
+  order-service-queue:
+    build:
+      context: ./order-service
+      dockerfile: Dockerfile
+    container_name: order-service-queue
+    environment:
+      - APP_ENV=local
+      - DB_CONNECTION=mysql
+      - DB_HOST=order-mysql
+      - DB_PORT=3306
+      - DB_DATABASE=${ORDER_DB_DATABASE:-order_db}
+      - DB_USERNAME=${ORDER_DB_USERNAME:-order_user}
+      - DB_PASSWORD=${ORDER_DB_PASSWORD:-order_password}
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=guest
+      - RABBITMQ_PASSWORD=guest
+      - QUEUE_CONNECTION=database
+    volumes:
+      - ./order-service:/var/www/html
+      - ./shared:/var/www/shared
+      - order_storage:/var/www/html/storage
+    depends_on:
+      - order-service
+      - order-mysql
+      - rabbitmq
+    networks:
+      - app-network
+    command: >
+      sh -c "
+        composer install --no-interaction --prefer-dist --ignore-platform-req=ext-sockets &&
+        sleep 5 &&
+        php artisan queue:work --tries=3 --timeout=0
+      "
+
+  payment-service:
+    build:
+      context: ./payment-service
+      dockerfile: Dockerfile
+    container_name: payment-service
+    ports:
+      - "8002:8002"
+    environment:
+      - APP_ENV=local
+      - DB_CONNECTION=mysql
+      - DB_HOST=payment-mysql
+      - DB_PORT=3306
+      - DB_DATABASE=${PAYMENT_DB_DATABASE:-payment_db}
+      - DB_USERNAME=${PAYMENT_DB_USERNAME:-payment_user}
+      - DB_PASSWORD=${PAYMENT_DB_PASSWORD:-payment_password}
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=guest
+      - RABBITMQ_PASSWORD=guest
+      - QUEUE_CONNECTION=database
+    volumes:
+      - ./payment-service:/var/www/html
+      - ./shared:/var/www/shared
+      - payment_storage:/var/www/html/storage
+    depends_on:
+      payment-mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - app-network
+    command: >
+      sh -c "
+        if [ ! -f /var/www/html/.env ]; then
+          cp /var/www/html/.env.example /var/www/html/.env 2>/dev/null || true
+        fi &&
+        composer install --no-interaction --prefer-dist --ignore-platform-req=ext-sockets &&
+        php artisan key:generate --force 2>/dev/null || true &&
+        php artisan migrate --force &&
+        php artisan serve --host=0.0.0.0 --port=8002
+      "
+
+  payment-service-queue:
+    build:
+      context: ./payment-service
+      dockerfile: Dockerfile
+    container_name: payment-service-queue
+    environment:
+      - APP_ENV=local
+      - DB_CONNECTION=mysql
+      - DB_HOST=payment-mysql
+      - DB_PORT=3306
+      - DB_DATABASE=${PAYMENT_DB_DATABASE:-payment_db}
+      - DB_USERNAME=${PAYMENT_DB_USERNAME:-payment_user}
+      - DB_PASSWORD=${PAYMENT_DB_PASSWORD:-payment_password}
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=guest
+      - RABBITMQ_PASSWORD=guest
+      - QUEUE_CONNECTION=database
+    volumes:
+      - ./payment-service:/var/www/html
+      - ./shared:/var/www/shared
+      - payment_storage:/var/www/html/storage
+    depends_on:
+      - payment-service
+      - payment-mysql
+      - rabbitmq
+    networks:
+      - app-network
+    command: >
+      sh -c "
+        composer install --no-interaction --prefer-dist --ignore-platform-req=ext-sockets &&
+        sleep 5 &&
+        php artisan queue:work --tries=3 --timeout=0
+      "
+
+  payment-service-consumer:
+    build:
+      context: ./payment-service
+      dockerfile: Dockerfile
+    container_name: payment-service-consumer
+    environment:
+      - APP_ENV=local
+      - DB_CONNECTION=mysql
+      - DB_HOST=payment-mysql
+      - DB_PORT=3306
+      - DB_DATABASE=${PAYMENT_DB_DATABASE:-payment_db}
+      - DB_USERNAME=${PAYMENT_DB_USERNAME:-payment_user}
+      - DB_PASSWORD=${PAYMENT_DB_PASSWORD:-payment_password}
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_PORT=5672
+      - RABBITMQ_USER=guest
+      - RABBITMQ_PASSWORD=guest
+    volumes:
+      - ./payment-service:/var/www/html
+      - ./shared:/var/www/shared
+      - payment_storage:/var/www/html/storage
+    depends_on:
+      - payment-service
+      - payment-mysql
+      - rabbitmq
+    networks:
+      - app-network
+    command: >
+      sh -c "
+        composer install --no-interaction --prefer-dist --ignore-platform-req=ext-sockets &&
+        sleep 10 &&
+        php artisan rabbitmq:consume-orders
+      "
+
+volumes:
+  rabbitmq_data:
+  auth_storage:
+  auth_mysql_data:
+  order_storage:
+  order_mysql_data:
+  payment_storage:
+  payment_mysql_data:
+
+networks:
+  app-network:
+    driver: bridge

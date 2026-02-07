@@ -1,0 +1,50 @@
+{
+    "name": "order-payment-system/root",
+    "description": "Root orchestrator for Order Payment System microservices",
+    "type": "project",
+    "scripts": {
+        "dev": [
+            "Composer\\Config::disableProcessTimeout",
+            "docker-compose up -d",
+            "npx concurrently -c \"#ef4444,#3b82f6,#10b981,#f59e0b\" -p \"[{name}]\" \"cd auth-service && composer dev\" \"cd order-service && composer dev\" \"cd payment-service && composer dev\" --names=auth,order,payment --kill-others-on-fail"
+        ],
+        "dev:rabbitmq": [
+            "docker-compose up -d"
+        ],
+        "dev:auth": [
+            "cd auth-service && composer dev"
+        ],
+        "dev:order": [
+            "cd order-service && composer dev"
+        ],
+        "dev:payment": [
+            "cd payment-service && composer dev"
+        ],
+        "setup": [
+            "docker-compose up -d",
+            "cd shared && composer install",
+            "cd auth-service && composer setup",
+            "cd order-service && composer setup",
+            "cd payment-service && composer setup"
+        ],
+        "install": [
+            "cd shared && composer install",
+            "cd auth-service && composer install",
+            "cd order-service && composer install",
+            "cd payment-service && composer install"
+        ],
+        "test": [
+            "cd auth-service && composer test",
+            "cd order-service && composer test",
+            "cd payment-service && composer test"
+        ]
+    },
+    "require-dev": {
+        "composer/composer": "^2.0"
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "preferred-install": "dist",
+        "sort-packages": true
+    }
+}

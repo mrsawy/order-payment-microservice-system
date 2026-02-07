@@ -1,0 +1,13 @@
+{
+    "name": "local/shared",
+    "description": "Shared utilities for microservices",
+    "type": "library",
+    "autoload": {
+        "psr-4": {
+            "Shared\\": "src/"
+        }
+    },
+    "require": {
+        "php": "^8.1"
+    }
+}

@@ -1,0 +1,553 @@
+{
+	"info": {
+		"_postman_id": "order-payment-system-001",
+		"name": "Order Payment System",
+		"description": "API collection for Order Payment System microservices (Auth, Order, Payment)",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Auth Service",
+			"item": [
+				{
+					"name": "Register",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"name\": \"John Doe\",\n    \"email\": \"john@example.com\",\n    \"password\": \"password123\",\n    \"password_confirmation\": \"password123\"\n}"
+						},
+						"url": {
+							"raw": "{{auth_base_url}}/api/register",
+							"host": [
+								"{{auth_base_url}}"
+							],
+							"path": [
+								"api",
+								"register"
+							]
+						},
+						"description": "Register a new user"
+					}
+				},
+				{
+					"name": "Login",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 200) {",
+									"    var jsonData = pm.response.json();",
+									"    if (jsonData.token) {",
+									"        pm.collectionVariables.set(\"auth_token\", jsonData.token);",
+									"    }",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"email\": \"john@example.com\",\n    \"password\": \"password123\"\n}"
+						},
+						"url": {
+							"raw": "{{auth_base_url}}/api/login",
+							"host": [
+								"{{auth_base_url}}"
+							],
+							"path": [
+								"api",
+								"login"
+							]
+						},
+						"description": "Login and get JWT token"
+					}
+				},
+				{
+					"name": "Get Current User",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{auth_token}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{auth_base_url}}/api/me",
+							"host": [
+								"{{auth_base_url}}"
+							],
+							"path": [
+								"api",
+								"me"
+							]
+						},
+						"description": "Get current authenticated user"
+					}
+				}
+			],
+			"description": "Authentication service endpoints"
+		},
+		{
+			"name": "Order Service",
+			"item": [
+				{
+					"name": "List Orders",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{order_base_url}}/api/orders?status=pending&user_id=1",
+							"host": [
+								"{{order_base_url}}"
+							],
+							"path": [
+								"api",
+								"orders"
+							],
+							"query": [
+								{
+									"key": "status",
+									"value": "pending",
+									"description": "Filter by status (pending, confirmed, cancelled)"
+								},
+								{
+									"key": "user_id",
+									"value": "1",
+									"description": "Filter by user ID"
+								}
+							]
+						},
+						"description": "Get list of orders with optional filters"
+					}
+				},
+				{
+					"name": "Create Order",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 201) {",
+									"    var jsonData = pm.response.json();",
+									"    if (jsonData.data && jsonData.data.id) {",
+									"        pm.collectionVariables.set(\"order_id\", jsonData.data.id);",
+									"    }",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"user_id\": 1,\n    \"items\": [\n        {\n            \"product_name\": \"Product A\",\n            \"quantity\": 2,\n            \"unit_price\": 29.99\n        },\n        {\n            \"product_name\": \"Product B\",\n            \"quantity\": 1,\n            \"unit_price\": 49.99\n        }\n    ]\n}"
+						},
+						"url": {
+							"raw": "{{order_base_url}}/api/orders",
+							"host": [
+								"{{order_base_url}}"
+							],
+							"path": [
+								"api",
+								"orders"
+							]
+						},
+						"description": "Create a new order. This will trigger an OrderCreated event to RabbitMQ."
+					}
+				},
+				{
+					"name": "Get Order",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{order_base_url}}/api/orders/{{order_id}}",
+							"host": [
+								"{{order_base_url}}"
+							],
+							"path": [
+								"api",
+								"orders",
+								"{{order_id}}"
+							]
+						},
+						"description": "Get order details by ID"
+					}
+				},
+				{
+					"name": "Update Order",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"items\": [\n        {\n            \"product_name\": \"Product A Updated\",\n            \"quantity\": 3,\n            \"unit_price\": 29.99\n        }\n    ]\n}"
+						},
+						"url": {
+							"raw": "{{order_base_url}}/api/orders/{{order_id}}",
+							"host": [
+								"{{order_base_url}}"
+							],
+							"path": [
+								"api",
+								"orders",
+								"{{order_id}}"
+							]
+						},
+						"description": "Update an order (only pending orders can be updated)"
+					}
+				},
+				{
+					"name": "Confirm Order",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": {
+							"raw": "{{order_base_url}}/api/orders/{{order_id}}/confirm",
+							"host": [
+								"{{order_base_url}}"
+							],
+							"path": [
+								"api",
+								"orders",
+								"{{order_id}}",
+								"confirm"
+							]
+						},
+						"description": "Confirm an order (changes status from pending to confirmed). Required before processing payment."
+					}
+				},
+				{
+					"name": "Delete Order",
+					"request": {
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "{{order_base_url}}/api/orders/{{order_id}}",
+							"host": [
+								"{{order_base_url}}"
+							],
+							"path": [
+								"api",
+								"orders",
+								"{{order_id}}"
+							]
+						},
+						"description": "Delete an order (only pending orders can be deleted)"
+					}
+				}
+			],
+			"description": "Order management service endpoints"
+		},
+		{
+			"name": "Payment Service",
+			"item": [
+				{
+					"name": "List Payments",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{payment_base_url}}/api/payments?order_id={{order_id}}&status=successful",
+							"host": [
+								"{{payment_base_url}}"
+							],
+							"path": [
+								"api",
+								"payments"
+							],
+							"query": [
+								{
+									"key": "order_id",
+									"value": "{{order_id}}",
+									"description": "Filter by order ID"
+								},
+								{
+									"key": "status",
+									"value": "successful",
+									"description": "Filter by status (pending, successful, failed)"
+								}
+							]
+						},
+						"description": "Get list of payments with optional filters"
+					}
+				},
+				{
+					"name": "Process Payment",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 201) {",
+									"    var jsonData = pm.response.json();",
+									"    if (jsonData.data && jsonData.data.payment_id) {",
+									"        pm.collectionVariables.set(\"payment_id\", jsonData.data.payment_id);",
+									"    }",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"order_id\": {{order_id}},\n    \"payment_method\": \"stripe\",\n    \"amount\": 109.97,\n    \"payment_details\": {\n        \"card_number\": \"4242424242424242\",\n        \"expiry_month\": \"12\",\n        \"expiry_year\": \"2025\",\n        \"cvv\": \"123\"\n    }\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{payment_base_url}}/api/payments",
+							"host": [
+								"{{payment_base_url}}"
+							],
+							"path": [
+								"api",
+								"payments"
+							]
+						},
+						"description": "Process a payment. Order must be confirmed first. Available payment_methods: stripe, paypal, credit_card"
+					}
+				},
+				{
+					"name": "Get Payment",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{payment_base_url}}/api/payments/{{payment_id}}",
+							"host": [
+								"{{payment_base_url}}"
+							],
+							"path": [
+								"api",
+								"payments",
+								"{{payment_id}}"
+							]
+						},
+						"description": "Get payment details by ID"
+					}
+				},
+				{
+					"name": "Get Available Gateways",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{payment_base_url}}/api/payments/gateways/available",
+							"host": [
+								"{{payment_base_url}}"
+							],
+							"path": [
+								"api",
+								"payments",
+								"gateways",
+								"available"
+							]
+						},
+						"description": "Get list of available payment gateways"
+					}
+				},
+				{
+					"name": "Check Order Payments",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{payment_base_url}}/api/payments/check-order/{{order_id}}",
+							"host": [
+								"{{payment_base_url}}"
+							],
+							"path": [
+								"api",
+								"payments",
+								"check-order",
+								"{{order_id}}"
+							]
+						},
+						"description": "Check if an order has any payments"
+					}
+				},
+				{
+					"name": "Check Successful Payments",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{payment_base_url}}/api/payments/check-successful/{{order_id}}",
+							"host": [
+								"{{payment_base_url}}"
+							],
+							"path": [
+								"api",
+								"payments",
+								"check-successful",
+								"{{order_id}}"
+							]
+						},
+						"description": "Check if an order has successful payments"
+					}
+				}
+			],
+			"description": "Payment processing service endpoints"
+		},
+		{
+			"name": "Workflows",
+			"item": [
+				{
+					"name": "Complete Order Flow",
+					"item": [
+						{
+							"name": "1. Create Order",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n    \"user_id\": 1,\n    \"items\": [\n        {\n            \"product_name\": \"Product A\",\n            \"quantity\": 2,\n            \"unit_price\": 29.99\n        }\n    ]\n}"
+								},
+								"url": {
+									"raw": "{{order_base_url}}/api/orders",
+									"host": [
+										"{{order_base_url}}"
+									],
+									"path": [
+										"api",
+										"orders"
+									]
+								}
+							}
+						},
+						{
+							"name": "2. Confirm Order",
+							"request": {
+								"method": "POST",
+								"header": [],
+								"url": {
+									"raw": "{{order_base_url}}/api/orders/{{order_id}}/confirm",
+									"host": [
+										"{{order_base_url}}"
+									],
+									"path": [
+										"api",
+										"orders",
+										"{{order_id}}",
+										"confirm"
+									]
+								}
+							}
+						},
+						{
+							"name": "3. Process Payment",
+							"request": {
+								"method": "POST",
+								"header": [
+									{
+										"key": "Content-Type",
+										"value": "application/json"
+									}
+								],
+								"body": {
+									"mode": "raw",
+									"raw": "{\n    \"order_id\": {{order_id}},\n    \"payment_method\": \"stripe\",\n    \"amount\": 59.98,\n    \"payment_details\": {}\n}"
+								},
+								"url": {
+									"raw": "{{payment_base_url}}/api/payments",
+									"host": [
+										"{{payment_base_url}}"
+									],
+									"path": [
+										"api",
+										"payments"
+									]
+								}
+							}
+						}
+					],
+					"description": "Complete workflow: Create order → Confirm → Process payment"
+				}
+			],
+			"description": "Common API workflows"
+		}
+	],
+	"variable": [
+		{
+			"key": "auth_base_url",
+			"value": "http://localhost:8000",
+			"type": "string"
+		},
+		{
+			"key": "order_base_url",
+			"value": "http://localhost:8001",
+			"type": "string"
+		},
+		{
+			"key": "payment_base_url",
+			"value": "http://localhost:8002",
+			"type": "string"
+		},
+		{
+			"key": "auth_token",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "order_id",
+			"value": "1",
+			"type": "string"
+		},
+		{
+			"key": "payment_id",
+			"value": "1",
+			"type": "string"
+		}
+	]
+}

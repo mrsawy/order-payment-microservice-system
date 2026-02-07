@@ -1,0 +1,14 @@
+vendor/
+node_modules/
+.git/
+.gitignore
+.env
+.env.example
+*.log
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+.phpunit.result.cache
+.DS_Store
+Thumbs.db
